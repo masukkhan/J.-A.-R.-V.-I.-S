@@ -1414,8 +1414,13 @@ class UltronApp:
 
         img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
         d = ImageDraw.Draw(img)
-        d.ellipse((4, 4, 60, 60), outline=rgb + (255,), width=6)
-        d.ellipse((22, 22, 42, 42), fill=rgb + (255,))
+        # Outer Arc-Reactor glow & ring
+        d.ellipse((2, 2, 62, 62), fill=(6, 17, 24, 245), outline=rgb + (255,), width=4)
+        # Inner dashed/segmented energy ring
+        d.ellipse((11, 11, 53, 53), outline=rgb + (180,), width=2)
+        # Bright J.A.R.V.I.S. core
+        d.ellipse((20, 20, 44, 44), fill=rgb + (235,), outline=(220, 250, 255, 255), width=2)
+        d.ellipse((27, 27, 37, 37), fill=(235, 252, 255, 255))
         return img
 
     def set_state(self, state: str) -> None:

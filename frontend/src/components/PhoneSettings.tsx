@@ -258,9 +258,9 @@ export function PhoneSettings(p: Props) {
               {!web && <Row name="What’s new" now="What changed in each version" onClick={() => go('notes')} />}
               <Row name="What you can say" now="Examples for everything Ultron does" onClick={() => go('help')} />
             </Card>
-            <Links from={[['problem', 'Report a problem', 'Opens GitHub. Never post your AI keys'], ['privacy', 'Privacy', 'What leaves your phone, and where it goes'], ['star', 'Source code', 'Open source, by Nitish and contributors']]} />
+            <Links from={[['problem', 'Report a problem', 'Opens GitHub. Never post your AI keys'], ['privacy', 'Privacy', 'What leaves your phone, and where it goes'], ['star', 'Source code', 'Open source, by MD. Azizul Hakim Masuk']]} />
             <h3>Credits</h3>
-            <Links from={[['instagram', 'Made by Nitish', '@mrashwathama on Instagram'], ...(web ? [] : [['credits', 'Open projects', 'What Pilot builds on'] as ['credits', string, string]])]} />
+            <Links from={[['star', 'Made by MD. Azizul Hakim Masuk', 'github.com/masukkhan/J.-A.-R.-V.-I.-S'], ...(web ? [] : [['credits', 'Open projects', 'What Pilot builds on'] as ['credits', string, string]])]} />
             <Reset onReset={p.onReset} />
           </>
         )}

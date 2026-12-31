@@ -295,6 +295,7 @@ export function UltronPage() {
   const [unpaired] = useState(() => onWebPhone() && !loadLink().key);
   const [showSettings, setShowSettings] = useState(unpaired);
   const [showMemory, setShowMemory] = useState(false);
+  const [showIntro, setShowIntro] = useState(true);
   const [personaMode, setPersonaMode] = useState<'jarvis' | 'ultron'>('jarvis');
 
   useEffect(() => {
@@ -2007,7 +2008,7 @@ export function UltronPage() {
       {/* Credit on every launch and in every screen recording */}
       <div className="jv-splash" aria-hidden>
         <div className="jv-brand">U·L·T·R·O·N</div>
-        <div className="jv-sub">Open Ultron · by Nitish</div>
+        <div className="jv-sub">J.A.R.V.I.S. · by MD. Azizul Hakim Masuk</div>
         <div className="jv-sub jv-url">{REPO}</div>
       </div>
 
@@ -2078,24 +2079,46 @@ export function UltronPage() {
         />
       ) : (
       <>
-      <video
-        src="/jarvis-intro.mp4"
-        autoPlay
-        loop
-        muted
-        playsInline
-        aria-hidden="true"
-        style={{
-          position: 'fixed',
-          inset: 0,
-          width: '100%',
-          height: '100%',
-          objectFit: 'cover',
-          opacity: 0.22,
-          pointerEvents: 'none',
-          zIndex: 0,
-        }}
-      />
+      {showIntro && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 9999,
+            background: '#03080d',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <video
+            src="/jarvis-intro.mp4"
+            autoPlay
+            muted
+            playsInline
+            onEnded={() => setShowIntro(false)}
+            onError={() => setShowIntro(false)}
+            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+          />
+          <button
+            onClick={() => setShowIntro(false)}
+            style={{
+              position: 'fixed',
+              bottom: 24,
+              right: 24,
+              padding: '8px 14px',
+              borderRadius: 8,
+              border: '1px solid rgba(62,230,255,0.45)',
+              background: 'rgba(6,17,24,0.8)',
+              color: '#3ee6ff',
+              fontSize: 12,
+              cursor: 'pointer',
+            }}
+          >
+            Skip
+          </button>
+        </div>
+      )}
       <header className="jv-top">
         <div>
           <div className="jv-brand">{personaMode === 'jarvis' ? 'J·A·R·V·I·S' : 'U·L·T·R·O·N'}</div>
@@ -2846,7 +2869,7 @@ export function UltronPage() {
             <fieldset>
               <legend>Credits</legend>
               <p className="jv-hint">
-                Made by Nitish: <Instagram />
+                Made by MD. Azizul Hakim Masuk: <Instagram />
               </p>
               <p className="jv-hint">
                 Built on OpenJarvis and other open projects:{' '}
