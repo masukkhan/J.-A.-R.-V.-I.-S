@@ -1410,15 +1410,19 @@ class UltronApp:
         self.done = False
 
     def _image(self, rgb):
+        from pathlib import Path
         from PIL import Image, ImageDraw
 
+        icon_png = ROOT / "frontend" / "public" / "jarvis-icon.png"
+        if icon_png.exists():
+            try:
+                return Image.open(icon_png).convert("RGBA").resize((64, 64), Image.LANCZOS)
+            except OSError:
+                pass
         img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
         d = ImageDraw.Draw(img)
-        # Outer Arc-Reactor glow & ring
         d.ellipse((2, 2, 62, 62), fill=(6, 17, 24, 245), outline=rgb + (255,), width=4)
-        # Inner dashed/segmented energy ring
         d.ellipse((11, 11, 53, 53), outline=rgb + (180,), width=2)
-        # Bright J.A.R.V.I.S. core
         d.ellipse((20, 20, 44, 44), fill=rgb + (235,), outline=(220, 250, 255, 255), width=2)
         d.ellipse((27, 27, 37, 37), fill=(235, 252, 255, 255))
         return img
