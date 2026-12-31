@@ -96,10 +96,7 @@ _VIRTUAL = re.compile(
 
 def load_settings() -> dict:
     try:
-        s = {**_DEFAULTS, **json.loads(SETTINGS.read_text(encoding="utf-8"))}
-        if s["voice"] == "en-GB-RyanNeural":  # the old Ultron voice -> Ultron's
-            s["voice"] = ""
-        return s
+        return {**_DEFAULTS, **json.loads(SETTINGS.read_text(encoding="utf-8"))}
     except (OSError, ValueError):
         return dict(_DEFAULTS)
 

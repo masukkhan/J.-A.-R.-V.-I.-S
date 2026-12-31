@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type React from 'react';
 import { useNavigate } from 'react-router';
-import { ChevronDown, Crosshair, Eye, History, LayoutGrid, Mic, MicOff, Send, Settings2, Square, X } from 'lucide-react';
+import { Brain, ChevronDown, Crosshair, Eye, History, LayoutGrid, Mic, MicOff, Send, Settings2, Square, X } from 'lucide-react';
+import { JarvisMemoryDrawer } from '../components/JarvisMemoryDrawer';
 import { authHeaders, fetchUltronDiagnostics, synthesizeSpeech, transcribeAudio } from '../lib/api';
 import { cameraCommand, checkLink, dropQueue, fetchHistory, hub, hudListening, isSynced, listenOnce, loadLink, localModel, logTurn, LOOK_SAID, askedLook, lookCommand, onNativePhone, onPhone, onWebPhone, saveLink, setupLink, shownLook, speakNative, stopNative, type Cam, type PhoneLink } from '../lib/phone';
 import { conversation, deleteChat, MAIN, MAX_LINES, newChat, openChat, readChats, renameChat, saveTurn, setLines, switchChat, type ChatLine, type Chats } from '../lib/chats';
@@ -49,8 +50,8 @@ import type { ErrorReportInput } from '../lib/errorReport';
  * neural orb (WebGL, lib/neuralOrb.ts), with the classic canvas web as fallback.
  */
 
-const REPO = 'github.com/codeWithNitish01/OpenUltron';
-const INSTAGRAM = 'mrashwathama';
+const REPO = 'github.com/masukkhan/J.-A.-R.-V.-I.-S';
+const OWNER_NAME = 'MD. Azizul Hakim Masuk';
 
 type Phase = 'idle' | 'listening' | 'thinking' | 'speaking';
 type Look = 'orb' | 'humanoid';
@@ -103,7 +104,7 @@ export type Settings = {
 };
 
 const DEFAULTS: Settings = {
-  accent: 'ultron',
+  accent: 'arc',
   ears: 'browser',
   lang: 'en-IN',
   engine: 'ultron',
@@ -293,6 +294,19 @@ export function UltronPage() {
   // Web app without a key yet: open where the key goes.
   const [unpaired] = useState(() => onWebPhone() && !loadLink().key);
   const [showSettings, setShowSettings] = useState(unpaired);
+  const [showMemory, setShowMemory] = useState(false);
+  const [personaMode, setPersonaMode] = useState<'jarvis' | 'ultron'>('jarvis');
+
+  useEffect(() => {
+    fetch('/v1/ultron/jarvis/persona', { headers: authHeaders() })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.mode === 'ultron' || d?.mode === 'jarvis') {
+          setPersonaMode(d.mode);
+        }
+      })
+      .catch(() => {});
+  }, []);
   const [settingsPage, setSettingsPage] = useState<SettingsPage>(unpaired ? 'pc' : 'menu'); // phone
   // First run: the setup tour (step VOICE records the owner's voice). null = closed.
   const [tour, setTour] = useState<number | null>(() =>
@@ -2064,14 +2078,34 @@ export function UltronPage() {
         />
       ) : (
       <>
+      <video
+        src="/jarvis-intro.mp4"
+        autoPlay
+        loop
+        muted
+        playsInline
+        aria-hidden="true"
+        style={{
+          position: 'fixed',
+          inset: 0,
+          width: '100%',
+          height: '100%',
+          objectFit: 'cover',
+          opacity: 0.22,
+          pointerEvents: 'none',
+          zIndex: 0,
+        }}
+      />
       <header className="jv-top">
         <div>
-          <div className="jv-brand">U·L·T·R·O·N</div>
+          <div className="jv-brand">{personaMode === 'jarvis' ? 'J·A·R·V·I·S' : 'U·L·T·R·O·N'}</div>
           <div className="jv-sub">
-            {link === 'pc' ? 'Neural interface · online' : link === 'synced' ? 'Phone · linked to PC' : 'Phone · standalone'}
+            {personaMode === 'jarvis'
+              ? 'Stark Industries · Mark VII HUD · online'
+              : link === 'pc' ? 'Neural interface · online' : link === 'synced' ? 'Phone · linked to PC' : 'Phone · standalone'}
           </div>
           <a className="jv-credit" href={`https://${REPO}`} target="_blank" rel="noopener noreferrer">
-            Open Ultron · {REPO}
+            {OWNER_NAME} · {REPO}
           </a>
           {brain && (
             <div className="jv-deps" aria-label="Connections" title={healthTitle(brain)}>
@@ -2106,6 +2140,11 @@ export function UltronPage() {
               aria-pressed={vision}
             >
               <Eye size={18} />
+            </button>
+          </Tip>
+          <Tip text="J.A.R.V.I.S. Memory: preferences, taste, previous work, workflows & app aliases" side="bottom">
+            <button className="jv-icon" onClick={() => setShowMemory(true)} aria-label="Memory and workflows">
+              <Brain size={18} />
             </button>
           </Tip>
           <Tip text="Activity log: every tool Ultron used, newest first, with secrets hidden" side="bottom">
@@ -2503,6 +2542,18 @@ export function UltronPage() {
           updates={updates}
         />
       )}
+      {showMemory && !onPhone() && (
+        <JarvisMemoryDrawer
+          onClose={() => setShowMemory(false)}
+          onPersonaChange={(mode) => {
+            setPersonaMode(mode);
+            setSettings((prev) => ({
+              ...prev,
+              accent: mode === 'jarvis' ? 'arc' : 'ultron',
+            }));
+          }}
+        />
+      )}
       {showSettings && !onPhone() && (
         <div className="jv-scrim" onClick={() => setShowSettings(false)}>
           <aside ref={settingsDialog} tabIndex={-1} className="jv-drawer" role="dialog" aria-modal="true" aria-label="Ultron settings" onClick={(e) => e.stopPropagation()}>
@@ -2826,16 +2877,11 @@ export function UltronPage() {
 const Instagram = ({ className }: { className?: string }) => (
   <a
     className={className}
-    href={`https://www.instagram.com/${INSTAGRAM}`}
+    href={`https://${REPO}`}
     target="_blank"
     rel="noopener noreferrer"
-    onClick={(e) => {
-      if (!onNativePhone()) return;
-      e.preventDefault();
-      void openKeyPage('instagram').catch(() => undefined);
-    }}
   >
-    @{INSTAGRAM} on Instagram
+    {OWNER_NAME} on GitHub
   </a>
 );
 

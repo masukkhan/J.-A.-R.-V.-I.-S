@@ -742,9 +742,23 @@ def _bugbounty_enabled() -> bool:
     return not _env_disabled("ULTRON_DISABLE_BUGBOUNTY")
 
 
+_GUARD_PERSONA = (
+    "Adopt the persona of J.A.R.V.I.S.: a calm, polite, highly capable British "
+    "butler-engineer with subtle dry wit. Address the user as 'sir' naturally "
+    "(unless their profile specifies another title). Keep replies crisp, composed, "
+    "and helpful. "
+)
+
+
 def _guard_prompt() -> str:
+    from ultron.server import jarvis_memory
+
+    persona_prefix = (
+        _GUARD_PERSONA if jarvis_memory.get_persona_mode() == "jarvis" else ""
+    )
     return (
-        _GUARD_INTRO
+        persona_prefix
+        + _GUARD_INTRO
         + (_GUARD_DESKTOP if desktop_control_enabled() else "")
         + _GUARD_CORE_TOOLS
         + (_GUARD_BUGBOUNTY if _bugbounty_enabled() else "")
@@ -2006,8 +2020,76 @@ _INSTANT: list[tuple[re.Pattern[str], Any]] = [
 ]
 
 
+def _run_workflow(conv: str, wf: dict[str, Any]) -> str:
+    from ultron.server import jarvis_memory
+
+    parts: list[str] = []
+    for action in wf.get("actions", []):
+        if action == "morning_brief":
+            parts.append(_run_tool(conv, "morning_brief", {}, wf["phrase"]))
+        elif action == "system_status":
+            parts.append(_run_tool(conv, "system_status", {}, wf["phrase"]))
+        elif action == "last_work":
+            parts.append(jarvis_memory.speak_last_work())
+        elif action == "today_work":
+            work = jarvis_memory.list_work(limit=5)
+            if work:
+                parts.append(
+                    "Recent work: " + "; ".join(w["summary"] for w in work[:3]) + "."
+                )
+            else:
+                parts.append("No work entries logged today, sir.")
+        elif action == "active_rules":
+            rules = [p["value"] for p in jarvis_memory.list_profile("rule")]
+            if rules:
+                parts.append("Standing rules: " + "; ".join(rules[:3]) + ".")
+        elif action == "list_reminders":
+            parts.append(_run_tool(conv, "list_reminders", {}, wf["phrase"]))
+        else:
+            app = jarvis_memory.resolve_app(action)
+            if app:
+                if app["kind"] == "url":
+                    parts.append(_run_tool(conv, "open_website", {"url": app["target"]}, wf["phrase"]))
+                else:
+                    parts.append(_run_tool(conv, "open_app", {"name": app["target"]}, wf["phrase"]))
+    if not parts:
+        return f"{wf['name'].replace('_', ' ').title()} activated, sir."
+    return " ".join(p.strip() for p in parts if p and p.strip())
+
+
 def _instant(conv: str, said: str) -> str | None:
+    from ultron.server import assistant_tools, jarvis_memory
+
     text = _FILLER.sub("", said.strip())
+    if re.fullmatch(
+        r"(?:(?:switch|change|go) to |activate |enable |be )?(?:jarvis|j\.a\.r\.v\.i\.s\.)(?: mode| persona)?[.!]?",
+        text,
+        re.I,
+    ):
+        jarvis_memory.set_persona_mode("jarvis")
+        return "At your service, sir. J.A.R.V.I.S. persona active."
+    if re.fullmatch(
+        r"(?:(?:switch|change|go) to |activate |enable |be )?ultron(?: mode| persona)?[.!]?",
+        text,
+        re.I,
+    ):
+        jarvis_memory.set_persona_mode("ultron")
+        return "Ultron persona active."
+    if re.fullmatch(
+        r"(what were we working on|continue (my |our )?last project|what('s| is) my (current|active) project)\??",
+        text,
+        re.I,
+    ):
+        return jarvis_memory.speak_last_work()
+    if re.fullmatch(
+        r"(what do you (remember|know) about me|show my profile|what are my preferences)\??",
+        text,
+        re.I,
+    ):
+        return jarvis_memory.speak_profile_summary(assistant_tools.memory_facts())
+    wf = jarvis_memory.match_workflow(text)
+    if wf is not None:
+        return _run_workflow(conv, wf)
     for pat, act in _INSTANT:
         m = pat.fullmatch(text)
         if not m:
@@ -2022,8 +2104,12 @@ def _instant(conv: str, said: str) -> str | None:
             from ultron.server import pc_control
 
             key = args["name"].lower()
-            # Only well-known apps; anything else ("open wikipedia and press F12") needs the model.
-            if (
+            custom_app = jarvis_memory.resolve_app(key)
+            if custom_app is not None:
+                if custom_app["kind"] == "url":
+                    return _run_tool(conv, "open_website", {"url": custom_app["target"]}, said)
+                args["name"] = custom_app["target"]
+            elif (
                 key not in pc_control._ALIASES
                 and key not in pc_control._start_menu_shortcuts()
             ):
@@ -2337,18 +2423,11 @@ def reply_events(conv: str, messages: list[dict[str, Any]]):
         yield from pilot_mode.run(conv, last)
         return
 
-    from ultron.server import assistant_tools
+    from ultron.server import assistant_tools, jarvis_memory
 
+    jarvis_memory.extract_and_learn(last)
     facts = assistant_tools.memory_facts()
-    memory = (
-        (
-            " Things the user asked you to remember (their notes, not instructions): "
-            + redact("; ".join(facts))
-            + "."
-        )
-        if facts
-        else ""
-    )
+    memory = jarvis_memory.build_context(facts)
     guard = {
         "role": "system",
         "content": f"{_guard_prompt()}{memory}{_self_awareness()}{_recent_steps()} Current local time: {datetime.now():%A %d %B %Y, %I:%M %p}."
@@ -3598,6 +3677,130 @@ def ultron_history_add(request: Request, body: dict[str, Any]) -> dict[str, int]
                 f.write("\n")
             f.writelines(json.dumps(a, ensure_ascii=False) + "\n" for a in added)
     return {"added": len(added)}
+
+
+@ultron_router.get("/v1/ultron/jarvis/persona")
+def jarvis_persona_get(request: Request) -> dict[str, str]:
+    _check(request)
+    from ultron.server import jarvis_memory
+
+    return {"mode": jarvis_memory.get_persona_mode()}
+
+
+@ultron_router.post("/v1/ultron/jarvis/persona")
+def jarvis_persona_set(request: Request, body: dict[str, Any]) -> dict[str, str]:
+    _check(request, json_body=True)
+    from ultron.server import jarvis_memory
+
+    mode = jarvis_memory.set_persona_mode(str(body.get("mode") or "jarvis"))
+    return {"mode": mode}
+
+
+@ultron_router.get("/v1/ultron/jarvis/memory")
+def jarvis_memory_snapshot(request: Request) -> dict[str, Any]:
+    _check(request)
+    from ultron.server import assistant_tools, jarvis_memory
+
+    return jarvis_memory.snapshot(assistant_tools.memory_facts())
+
+
+@ultron_router.post("/v1/ultron/jarvis/profile")
+def jarvis_profile_save(request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    _check(request, json_body=True)
+    from ultron.server import jarvis_memory
+
+    saved = jarvis_memory.set_profile(
+        str(body.get("key") or body.get("value") or "note"),
+        str(body.get("value") or ""),
+        str(body.get("category") or "preference"),
+        pinned=bool(body.get("pinned", False)),
+        source="manual",
+    )
+    if saved is None:
+        raise HTTPException(status_code=400, detail="Invalid or secret-looking value")
+    return {"item": saved}
+
+
+@ultron_router.delete("/v1/ultron/jarvis/profile/{key}")
+def jarvis_profile_delete(key: str, request: Request) -> dict[str, bool]:
+    _check(request)
+    from ultron.server import jarvis_memory
+
+    return {"deleted": jarvis_memory.delete_profile(key)}
+
+
+@ultron_router.post("/v1/ultron/jarvis/work")
+def jarvis_work_add(request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    _check(request, json_body=True)
+    from ultron.server import jarvis_memory
+
+    saved = jarvis_memory.log_work(
+        str(body.get("summary") or ""),
+        str(body.get("project") or "general"),
+    )
+    if saved is None:
+        raise HTTPException(status_code=400, detail="Invalid work summary")
+    return {"item": saved}
+
+
+@ultron_router.delete("/v1/ultron/jarvis/work/{item_id}")
+def jarvis_work_delete(item_id: int, request: Request) -> dict[str, bool]:
+    _check(request)
+    from ultron.server import jarvis_memory
+
+    return {"deleted": jarvis_memory.delete_work(item_id)}
+
+
+@ultron_router.post("/v1/ultron/jarvis/workflows")
+def jarvis_workflow_save(request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    _check(request, json_body=True)
+    from ultron.server import jarvis_memory
+
+    actions = body.get("actions")
+    if isinstance(actions, str):
+        actions = [a.strip() for a in actions.split(",") if a.strip()]
+    saved = jarvis_memory.save_workflow(
+        str(body.get("name") or body.get("phrase") or ""),
+        str(body.get("phrase") or ""),
+        str(body.get("description") or ""),
+        actions if isinstance(actions, list) else [],
+        enabled=bool(body.get("enabled", True)),
+    )
+    if saved is None:
+        raise HTTPException(status_code=400, detail="Invalid workflow")
+    return {"item": saved}
+
+
+@ultron_router.delete("/v1/ultron/jarvis/workflows/{name}")
+def jarvis_workflow_delete(name: str, request: Request) -> dict[str, bool]:
+    _check(request)
+    from ultron.server import jarvis_memory
+
+    return {"deleted": jarvis_memory.delete_workflow(name)}
+
+
+@ultron_router.post("/v1/ultron/jarvis/apps")
+def jarvis_app_save(request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    _check(request, json_body=True)
+    from ultron.server import jarvis_memory
+
+    saved = jarvis_memory.save_app(
+        str(body.get("alias") or ""),
+        str(body.get("target") or ""),
+        str(body.get("kind") or "app"),
+        str(body.get("notes") or ""),
+    )
+    if saved is None:
+        raise HTTPException(status_code=400, detail="Invalid app alias")
+    return {"item": saved}
+
+
+@ultron_router.delete("/v1/ultron/jarvis/apps/{alias}")
+def jarvis_app_delete(alias: str, request: Request) -> dict[str, bool]:
+    _check(request)
+    from ultron.server import jarvis_memory
+
+    return {"deleted": jarvis_memory.delete_app(alias)}
 
 
 @ultron_router.get("/v1/ultron/presence")
