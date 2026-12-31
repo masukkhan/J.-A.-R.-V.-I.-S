@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type React from 'react';
 import { useNavigate } from 'react-router';
-import { Brain, ChevronDown, Crosshair, Eye, History, LayoutGrid, Mic, MicOff, Send, Settings2, Square, X } from 'lucide-react';
+import { Brain, ChevronDown, Crosshair, Eye, History, LayoutGrid, Mic, MicOff, Paperclip, Send, Settings2, Square, X } from 'lucide-react';
 import { JarvisMemoryDrawer } from '../components/JarvisMemoryDrawer';
 import { authHeaders, fetchUltronDiagnostics, synthesizeSpeech, transcribeAudio } from '../lib/api';
 import { cameraCommand, checkLink, dropQueue, fetchHistory, hub, hudListening, isSynced, listenOnce, loadLink, localModel, logTurn, LOOK_SAID, askedLook, lookCommand, onNativePhone, onPhone, onWebPhone, saveLink, setupLink, shownLook, speakNative, stopNative, type Cam, type PhoneLink } from '../lib/phone';
@@ -296,6 +296,8 @@ export function UltronPage() {
   const [showSettings, setShowSettings] = useState(unpaired);
   const [showMemory, setShowMemory] = useState(false);
   const [showIntro, setShowIntro] = useState(true);
+  const [attachedFiles, setAttachedFiles] = useState<Array<{ name: string; content: string }>>([]);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [personaMode, setPersonaMode] = useState<'jarvis' | 'ultron'>('jarvis');
 
   useEffect(() => {
@@ -1679,10 +1681,32 @@ export function UltronPage() {
     }
     if (busy) resume();
   };
+  const handleFilePick = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    if (!files.length) return;
+    const loaded: Array<{ name: string; content: string }> = [];
+    for (const f of files.slice(0, 5)) {
+      if (f.type.startsWith('text/') || /\.(txt|md|json|csv|py|ts|tsx|js|jsx|html|css|yml|yaml|log)$/i.test(f.name)) {
+        const text = await f.text();
+        loaded.push({ name: f.name, content: text.slice(0, 12000) });
+      } else {
+        loaded.push({ name: f.name, content: `[Attached file: ${f.name} (${Math.round(f.size / 1024)} KB)]` });
+      }
+    }
+    setAttachedFiles((prev) => [...prev, ...loaded]);
+    e.target.value = '';
+  };
+
   const sendTyped = (e: React.FormEvent) => {
     e.preventDefault();
     const t = draft.trim();
-    if (!t || t.startsWith('/')) return; // "/" only filters the tool menu
+    if ((!t && attachedFiles.length === 0) || t.startsWith('/')) return; // "/" only filters the tool menu
+    const attachmentsText = attachedFiles.length
+      ? attachedFiles.map((f) => `[File: ${f.name}]\n${f.content}`).join('\n\n') + '\n\n'
+      : '';
+    setAttachedFiles([]);
+    setDraft('');
+    void handleUserText((attachmentsText + (t || 'Please review the attached file(s).')).trim());
     setDraft('');
     setToolMenu(false);
     ask(t);
@@ -2466,9 +2490,69 @@ export function UltronPage() {
             ))}
           </div>
         )}
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple
+          accept=".txt,.md,.json,.csv,.py,.ts,.tsx,.js,.jsx,.html,.css,.yml,.yaml,.log,.pdf,.png,.jpg,.jpeg,.webp"
+          style={{ display: 'none' }}
+          onChange={handleFilePick}
+        />
+        {attachedFiles.length > 0 && (
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+            {attachedFiles.map((f, idx) => (
+              <span
+                key={`${f.name}-${idx}`}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4,
+                  padding: '2px 8px',
+                  borderRadius: 6,
+                  border: '1px solid var(--line)',
+                  fontSize: 11,
+                  color: 'var(--acc)',
+                }}
+              >
+                {f.name}
+                <button
+                  type="button"
+                  onClick={() => setAttachedFiles((prev) => prev.filter((_, i) => i !== idx))}
+                  style={{ background: 'none', border: 0, color: 'var(--muted)', cursor: 'pointer', padding: 0 }}
+                  aria-label={`Remove ${f.name}`}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+        <button
+          type="button"
+          className="jv-icon"
+          onClick={() => fileInputRef.current?.click()}
+          aria-label="Share document or file"
+          title="Share document or file"
+        >
+          <Paperclip size={18} />
+        </button>
         <label className="sr-only" htmlFor="jv-input">Message Ultron</label>
         <input id="jv-input" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Type a command…" autoComplete="off" />
-        <button type="submit" className="jv-icon" aria-label="Send" disabled={!draft.trim()}>
+        <button
+          type="button"
+          className="jv-icon"
+          onClick={() => {
+            stopSpeaking();
+            if (phase === 'listening') stopListening();
+            if (pilot) void togglePilot();
+          }}
+          aria-label="Stop"
+          title="Stop speaking, listening, or Pilot"
+          disabled={phase === 'idle' && !pilot}
+        >
+          <Square size={16} />
+        </button>
+        <button type="submit" className="jv-icon" aria-label="Send" disabled={!draft.trim() && attachedFiles.length === 0}>
           <Send size={18} />
         </button>
       </form>
