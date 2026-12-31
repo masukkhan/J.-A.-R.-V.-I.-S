@@ -1706,10 +1706,8 @@ export function UltronPage() {
       : '';
     setAttachedFiles([]);
     setDraft('');
-    void handleUserText((attachmentsText + (t || 'Please review the attached file(s).')).trim());
-    setDraft('');
     setToolMenu(false);
-    ask(t);
+    ask((attachmentsText + (t || 'Please review the attached file(s).')).trim());
   };
   const savePhoneLink = (l: PhoneLink) => {
     setPhoneLink(l);
@@ -2542,8 +2540,8 @@ export function UltronPage() {
           type="button"
           className="jv-icon"
           onClick={() => {
-            stopSpeaking();
-            if (phase === 'listening') stopListening();
+            shutdown();
+            stopMic();
             if (pilot) void togglePilot();
           }}
           aria-label="Stop"
